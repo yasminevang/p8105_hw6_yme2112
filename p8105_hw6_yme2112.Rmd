@@ -67,9 +67,60 @@ baltimore_odds_ratio
 
 now for all cities:
 
+```{r}
+homicidies_city =
+  homicides |> 
+  drop_na(victim_age, victim_sex, victim_race, solved) |> 
+  group_by(city_state) |> 
+  nest()
+
+city = 
+  homicidies_city |> 
+  mutate(
+    fit = map(data,
+              ~ glm(solved ~ victim_age + victim_sex + victim_race,
+                    data = .x,
+                    family = binomial()))
+  )
+    
+city_results =
+  city |> 
+  mutate(
+    results = purrr::map(fit, ~ broom::tidy(.x, 
+                                            conf.int = TRUE,
+                                            exponentiate = TRUE)))
+
+city_lm =
+  city_results |>
+  select(city_state, results) |> 
+  unnest(results) |> 
+  filter(term == "victim_sexMale") |> 
+  mutate(
+    city_state = fct_reorder(city_state, estimate))
 
 
+```
 
+Plot
 
+```{r}
+city_lm |> 
+  ggplot(aes(x = city_state, y = estimate)) +
+  geom_point() +
+  geom_errorbar(aes(ymin = conf.low, ymax = conf.high), width = 0) +
+  geom_hline(yintercept = 1, linewidth = 0.5) +
+  coord_flip() +
+  labs(
+    x = "City",
+    y = "Estiamted Odds Ratio",
+    title = "Odds of homicide being solved in male vs female victims"
+  )
+
+```
+
+In this graph, most cities have an estimated odds ratios around 1, and most
+confidence intervals include 1. This shows that there is no strong evidence that
+homicides involving male victims are more or less likely to be solved than those
+with female victims.
 
 
