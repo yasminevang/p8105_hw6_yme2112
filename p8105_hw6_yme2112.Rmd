@@ -1,0 +1,75 @@
+---
+title: "p8105_hw6_yme2112"
+output: github_document
+---
+
+## Problem 1
+
+download packages
+```{r, echo=FALSE}
+library(tidyverse)
+library(broom)
+library(purrr)
+library(forcats)
+```
+
+clean data, remove cities, edit deposition, and filter race
+
+```{r}
+homicides_data =
+  read_csv("data/homicide-data.csv")
+
+homicides =
+  homicides_data |> 
+  mutate(
+    city_state = str_c(city, ", ", state),
+    solved = disposition == "Closed by arrest",
+    victim_age = as.numeric(victim_age)
+  ) |> 
+  filter(!(city_state %in% 
+             c("Dallas, TX", "Phoenicx, AZ", "Kansas City, MO", "Tulsa, AL")),
+         victim_race %in% c("White", "Black")
+    
+  )
+
+```
+
+Baltimore,MD solved vs. unsolved cases
+
+```{r}
+baltimore_md =
+  homicides |> 
+  filter(city_state == "Baltimore, MD") |> 
+  drop_na(victim_age, victim_sex, victim_race, solved)
+```
+
+
+```{r}
+baltimore_lm =
+  glm(solved ~ victim_age + victim_sex + victim_race,
+      data = baltimore_md,
+      family = binomial())
+
+baltimore_tidy = broom::tidy(baltimore_lm, conf.int = TRUE, exponentiate = TRUE)
+```
+
+Baltimore, MD Odds ratio for Male with confidence interval
+
+```{r}
+baltimore_odds_ratio =
+  baltimore_tidy |>
+  filter(term == "victim_sexMale") |>
+  select(term, estimate, conf.low, conf.high)
+
+baltimore_odds_ratio
+
+```
+
+now for all cities:
+
+
+
+
+
+
+
