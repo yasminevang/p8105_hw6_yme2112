@@ -6,15 +6,16 @@ output: github_document
 ## Problem 1
 
 download packages
-```{r, echo=FALSE}
+```{r, message=FALSE}
 library(tidyverse)
 library(purrr)
 library(forcats)
+library(modelr)
 ```
 
 clean data, remove cities, edit deposition, and filter race
 
-```{r}
+```{r, message=FALSE, warning=FALSE}
 homicides_data =
   read_csv("data/homicide-data.csv")
 
@@ -66,7 +67,7 @@ baltimore_odds_ratio
 
 now for all cities:
 
-```{r}
+```{r, warning=FALSE}
 homicidies_city =
   homicides |> 
   drop_na(victim_age, victim_sex, victim_race, solved) |> 
@@ -219,12 +220,130 @@ bootstrap_results |>
 
 ```
 
+Description: 
+The bootstrap distribution of R2 is very similar to a normal distribution and a 
+little shifted to the right. Most of the outcome values are around 0.942 with a 95% confidence interval of (0.934, 0.947). The bootstrap distribution of the beta1 x beta 2 distribution also resembles a normal distribution but it is a bit wider and more symmetric centered around –0.0061 with a 95% confidence interval of (–0.00823, –0.00371).The  results concluded that tmin is a good predictor of tmax, while the effect of precipitation has more variability, which causes uncertainty.
 
 
+## Problem 3
+
+```{r, message=FALSE}
+birthweight =
+  read_csv("data/birthweight.csv") 
 
 
+birthweight =
+  birthweight |> 
+  janitor::clean_names()
+
+```
 
 
+```{r}
+birthweight =
+  birthweight |> 
+  mutate(
+    babysex = factor(babysex, labels = c("male", "female")),
+    malform = factor(malform, labels = c("absent", "present")),
+    frace = factor(frace,
+                   levels = c(1, 2, 3, 4, 8, 9),
+                   labels = c("Black", "White", "Puerto Rican", 
+                              "Asian", "Other", "Unknown")),
+    mrace = factor(mrace,
+                   levels = c(1, 2, 3, 4, 8),
+                   labels = c ("Black", "White", "Puerto Rican",
+                                      "Asian", "Other"))
+    
+  )
+```
+
+Creating the main model:
+
+This model is created to regress birth weight based off of these other variables. 
+We then look at birthweight model with  residuals against fitted values, which allows us to atempt to find a linear relationship and for patterns of model assumptions.
+
+
+```{r}
+birthweight_model =
+  lm(bwt ~ gaweeks + mheight + ppwt + momage + smoken + babysex, 
+     data = birthweight)
+
+birthweight_plot =
+  birthweight |> 
+  add_predictions(birthweight_model) |> 
+  add_residuals(birthweight_model) |> 
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, color = "red") +
+  labs(
+    title = "Residuals vs Fitted Values",
+    x = "Fitted Values",
+    y = "Residuals"
+  )
+
+birthweight_model
+birthweight_plot
+
+```
+
+creating the other models
+
+```{r}
+model_b =
+  lm(bwt ~ blength + gaweeks, data = birthweight)
+
+model_c =
+  bwt ~ bhead + blength + babysex +
+  bhead:blength + bhead:babysex + blength:babysex
+
+```
+
+```{r}
+set.seed(123)
+
+cross_validation = 
+  crossv_mc(birthweight, 50) |> 
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble)
+  ) |> 
+  mutate(
+    fit_main = map(train, ~ lm(birthweight_model, data = .x)),
+    fit_b = map(train, ~ lm(model_b, data = .x)),
+    fit_c = map(train, ~ lm(model_c, data = .x))
+    
+  )
+```
+
+
+```{r}
+prediction_error = 
+  cross_validation |> 
+  mutate(
+    rmse_main = map2_dbl(fit_main, test, ~sqrt(mean((predict(.x, .y) - .y$bwt)^2))),
+    rmse_b = map2_dbl(fit_b, test, ~ sqrt(mean((predict(.x, .y) - .y$bwt)^2))),
+    rmse_c = map2_dbl(fit_c, test, ~ sqrt(mean((predict(.x, .y) - .y$bwt)^2)))
+  ) |> 
+  select(rmse_main, rmse_b, rmse_c)
+
+```
+
+
+Comparison Results
+
+```{r}
+crossval_results =
+  prediction_error |> 
+  pivot_longer(everything(), names_to = "model", values_to = "rmse") |> 
+  group_by(model) |> 
+  summarize(mean_rmse = mean(rmse),
+            sd_rmse = sd(rmse))
+
+crossval_results
+
+```
+
+THis shows the lowest mean rmse on model C.
 
 
 
