@@ -8,7 +8,6 @@ output: github_document
 download packages
 ```{r, echo=FALSE}
 library(tidyverse)
-library(broom)
 library(purrr)
 library(forcats)
 ```
@@ -122,5 +121,115 @@ In this graph, most cities have an estimated odds ratios around 1, and most
 confidence intervals include 1. This shows that there is no strong evidence that
 homicides involving male victims are more or less likely to be solved than those
 with female victims.
+
+
+
+## Problem 2
+```{r}
+# download libraries
+
+library(p8105.datasets)
+data("weather_df")
+
+set.seed(123)
+
+```
+
+
+
+```{r}
+# setup bootstrap function
+
+bootstrap = function(data) {
+  sample = data |>  
+    sample_frac(replace = TRUE)
+  
+  
+fit = lm(tmax ~ tmin + prcp, data = sample)
+  
+r2 = fit |> 
+  broom::glance() |> 
+  pull(r.squared)
+
+beta_total = fit |> 
+  broom::tidy() |> 
+  filter(term %in% c("tmin", "prcp")) |> 
+  summarise(beta_total = prod(estimate)) |> 
+  pull(beta_total)
+  
+tibble(
+  r2 = r2,
+  beta_total = beta_total
+  )
+}
+
+```
+
+
+```{r}
+# run bootstrap by 5000
+
+bootstrap_results =
+  tibble(iter = 1:5000) |> 
+  mutate(
+    res = map(iter, ~ bootstrap(weather_df))
+    ) |> 
+  unnest(res)
+
+
+bootstrap_results |> head()
+
+```
+
+
+Graph of R2 bootstrap
+```{r}
+bootstrap_results |> 
+  ggplot(aes(x = r2)) +
+  geom_density() +
+  labs(title = "Bootstrap Density of R2")
+
+```
+
+
+Graph of Beta bootstrap
+```{r}
+
+bootstrap_results |> 
+  ggplot(aes(x = beta_total)) +
+  geom_density() +
+  labs(title = "Bootstrap of B1 × B2")
+
+```
+
+
+Confidence intervals for R2 and B1xB2
+```{r}
+bootstrap_results |> 
+  summarise(
+    lower = quantile(r2, 0.025),
+    upper = quantile(r2, 0.975)
+  )
+
+bootstrap_results |> 
+  summarise(
+    lower = quantile(beta_total, 0.025),
+    upper = quantile(beta_total, 0.975)
+  )
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
